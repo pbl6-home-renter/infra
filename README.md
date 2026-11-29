@@ -34,7 +34,7 @@
 Repo `infra` chứa toàn bộ cấu hình để chạy Rentify ở môi trường production. Hệ thống được tách thành **hai host EC2** dùng chung một Security Group:
 
 - **Edge host** (public) — Caddy, Web (landlord frontend), API Gateway và RabbitMQ. Định nghĩa trong `docker-compose.edge.yml`.
-- **Internal host** (backend) — Identity, Tenancy và các service tùy chọn (Payment, Community, AI). Định nghĩa trong `docker-compose.internal.yml`.
+- **Internal host** (backend) — Identity, Tenancy, Community và Payment (profile `payment`). Định nghĩa trong `docker-compose.internal.yml`.
 
 Docker image **không** được build trên server: CI/CD của từng service build image trên GitHub Actions, push lên Docker Hub, rồi SSH vào EC2 để chạy `scripts/deploy.sh` kéo image mới về. Repo này chỉ giữ compose file, Caddyfile, file env mẫu và các script vận hành.
 
@@ -57,7 +57,7 @@ flowchart LR
     subgraph internal["Internal host · docker-compose.internal.yml · network rentify-internal"]
         id["identity<br/>:3001"]
         ten["tenancy<br/>:3002"]
-        opt["payment :3003 · community :3004<br/>(profile optional)"]
+        opt["payment :3003 (profile payment) · community :3004"]
     end
 
     db[("Supabase PostgreSQL<br/>(database per service)")]
@@ -89,8 +89,8 @@ Hai host **không** dùng chung Docker network. Giao tiếp khác máy đi qua p
 | `rabbitmq` | edge | `rabbitmq:3-management-alpine` | 5672, 15672 | `5672` | Không — `5672` chỉ mở cho Security Group |
 | `identity` | internal | `${IDENTITY_IMAGE:-baocules/identity-service}:${IMAGE_TAG:-latest}` | 3001 | `3001` | Không — chỉ Security Group |
 | `tenancy` | internal | `${TENANCY_IMAGE:-baocules/tenancy-service}:${IMAGE_TAG:-latest}` | 3002 | `3002` | Không — chỉ Security Group |
-| `payment` | internal | `${PAYMENT_IMAGE:-baocules/payment-service}` | 3003 | `3003` | Không (đang comment, profile `optional`) |
-| `community` | internal | `${COMMUNITY_IMAGE:-baocules/community-service}` | 3004 | `3004` | Không (profile `optional`; cần bật profile) |
+| `payment` | internal | `${PAYMENT_IMAGE:-baocules/payment-service}:${IMAGE_TAG:-latest}` | 3003 | `3003` | Không — profile `payment`, chỉ Security Group |
+| `community` | internal | `${COMMUNITY_IMAGE:-baocules/community-service}:${IMAGE_TAG:-latest}` | 3004 | `3004` | Không — chỉ Security Group |
 
 **Reverse proxy (Caddy).** `caddy/Caddyfile` định nghĩa snippet `(common)` bật nén `zstd gzip`, bỏ header `Server` và thêm `X-Content-Type-Options nosniff`, `X-Frame-Options DENY`, `Referrer-Policy strict-origin-when-cross-origin`. Ba site block:
 
@@ -193,6 +193,7 @@ bash scripts/sync-rabbitmq-users.sh
 ```bash
 cp env/identity.env.example env/identity.env
 cp env/tenancy.env.example env/tenancy.env
+cp env/payment.env.example env/payment.env
 cp env/community.env.example env/community.env
 ```
 
@@ -213,26 +214,29 @@ RABBITMQ_URL=amqp://<service-user>:<password>@<EDGE_PRIVATE_HOST>:5672
 > [!WARNING]
 > `RABBITMQ_URL` của các service trên internal host phải trỏ tới `<EDGE_PRIVATE_HOST>` vì RabbitMQ chạy trên edge host. `SERVICE_TOKEN` phải giống nhau ở mọi service.
 
-Trong `env/community.env`, cấu hình database riêng cho Community, đặt `SERVICE_TOKEN` trùng với các service khác, và thay RabbitMQ host/credentials bằng private host và user đã cấu hình trên edge. Community chạy tại cổng `3004`.
+Trong `env/payment.env` và `env/community.env`, cấu hình database riêng cho từng service, đặt `SERVICE_TOKEN` trùng với các service khác, và thay RabbitMQ host/credentials bằng private host và user đã cấu hình trên edge. Payment chạy tại cổng `3003`, Community tại `3004`. Payment cần token và webhook secret của SePay Test Mode; không dùng credential Live.
 
-Deploy Identity và Tenancy:
+Deploy Identity, Tenancy và Community:
 
 ```bash
-./scripts/deploy.sh
+DEPLOY_STACK=internal ./scripts/deploy.sh
 ```
 
-Các service optional chỉ bật được sau khi có image và file env tương ứng trong `env/`:
+Khi đã có image, `env/payment.env` với credential SePay Test Mode và đã qua P14-01, bật Payment:
 
 ```bash
-COMPOSE_PROFILES=optional DEPLOY_STACK=internal ./scripts/deploy.sh
+COMPOSE_PROFILES=payment DEPLOY_STACK=internal ./scripts/deploy.sh payment
 ```
 
-Health check Community:
+Health check Payment và Community:
 
 ```bash
-docker compose -f docker-compose.internal.yml --profile optional ps community
+docker compose -f docker-compose.internal.yml --profile payment ps payment community
+docker compose -f docker-compose.internal.yml --profile payment logs --tail=100 payment
 docker compose -f docker-compose.internal.yml logs --tail=100 community
+curl -fsS http://<INTERNAL_PRIVATE_HOST>:3003/api/v1/payment/health
 curl -fsS http://<INTERNAL_PRIVATE_HOST>:3004/api/v1/community/health
+curl -fsS http://<API_GATEWAY_HOST>:3000/api/v1/payment/health
 curl -fsS http://<API_GATEWAY_HOST>:3000/api/v1/community/health
 ```
 
@@ -263,7 +267,6 @@ Chỉ commit file `*.example`. File thật nằm trên server (`.deploy.env`, `e
 | `DOCKERHUB_USERNAME` | Namespace Docker Hub cho image edge (mặc định `baocules`) |
 | `IMAGE_TAG` | Tag image (mặc định `latest`) |
 | `IDENTITY_IMAGE`, `TENANCY_IMAGE`, `PAYMENT_IMAGE`, `COMMUNITY_IMAGE` | Override repo image của service internal |
-| `COMPOSE_PROFILES` | `optional` để bật payment/community |
 
 </details>
 

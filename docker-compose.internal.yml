@@ -24,17 +24,22 @@ services:
       identity:
         condition: service_started
 
-  # payment:
-  #   image: ${PAYMENT_IMAGE:-baocules/payment-service}:${IMAGE_TAG:-latest}
-  #   container_name: payment
-  #   restart: unless-stopped
-  #   profiles: ["optional"]
-  #   env_file:
-  #     - ./env/payment.env
-  #   ports:
-  #     - "3003:3003"
-  #   networks:
-  #     - rentify-internal
+  payment:
+    image: ${PAYMENT_IMAGE:-baocules/payment-service}:${IMAGE_TAG:-latest}
+    container_name: payment
+    restart: unless-stopped
+    profiles: ["payment"]
+    env_file:
+      - ./env/payment.env
+    ports:
+      - "3003:3003"
+    networks:
+      - rentify-internal
+    depends_on:
+      identity:
+        condition: service_started
+      tenancy:
+        condition: service_started
 
   community:
     image: ${COMMUNITY_IMAGE:-baocules/community-service}:${IMAGE_TAG:-latest}
