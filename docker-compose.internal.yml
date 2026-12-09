@@ -61,6 +61,19 @@ services:
       timeout: 3s
       retries: 5
 
+  # TEMP perf-test: read-only log file server, remove after 2026-12-12
+  perf-logs:
+    image: caddy:2-alpine
+    container_name: perf-logs
+    restart: unless-stopped
+    command: ["caddy", "file-server", "--root", "/srv", "--browse", "--listen", ":8090"]
+    ports:
+      - "8090:8090"
+    volumes:
+      - /var/log/perf:/srv:ro
+    networks:
+      - rentify-internal
+
 networks:
   rentify-internal:
     driver: bridge

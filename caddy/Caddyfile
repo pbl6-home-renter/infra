@@ -12,7 +12,30 @@
 # API: http://<EC2_PUBLIC_IP>
 :80 {
     import common
-    reverse_proxy api-gateway:3000
+
+    # TEMP perf-test (remove after 2026-12-12)
+    log {
+        output file /var/log/perf/access.log {
+            roll_size 100MiB
+            roll_keep 5
+        }
+        format json
+    }
+
+    # TEMP perf-test (remove after 2026-12-12)
+    handle_path /_perf/logs/edge/* {
+        root * /var/log/perf
+        file_server browse
+    }
+
+    # TEMP perf-test (remove after 2026-12-12)
+    handle_path /_perf/logs/internal/* {
+        reverse_proxy 172.31.40.115:8090
+    }
+
+    handle {
+        reverse_proxy api-gateway:3000
+    }
 }
 
 # Web: http://<EC2_PUBLIC_IP>:5173
