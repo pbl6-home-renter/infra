@@ -29,6 +29,12 @@ services:
     container_name: payment
     restart: unless-stopped
     profiles: ["payment"]
+    # P14-08c: bounded json-file logs; the Fetch Payment Logs workflow reads them via docker logs.
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
     env_file:
       - ./env/payment.env
     ports:
