@@ -203,6 +203,10 @@ Sinh cặp khóa JWT RS256 cho Identity (script từ chối ghi đè nếu `priv
 ./scripts/generate-jwt-keys.sh
 ```
 
+Để các API dùng access token vẫn hoạt động khi Identity tạm ngừng, cấu hình
+`JWT_PUBLIC_KEY` cho gateway và các service (cùng giá trị với `env/identity.env`).
+Khi xoay key, cập nhật `JWT_PUBLIC_KEY` ở tất cả các file env này.
+
 Dán hai dòng `JWT_PRIVATE_KEY` / `JWT_PUBLIC_KEY` mà script in ra vào `env/identity.env`, sau đó xóa file `.pem` khỏi server hoặc lưu ở nơi an toàn.
 
 Trỏ RabbitMQ của từng service tới private IP của edge host, dùng đúng user/password đã khai báo trong `env/rabbitmq-users.env`:
